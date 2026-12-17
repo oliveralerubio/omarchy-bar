@@ -1,5 +1,5 @@
 // Pixel-art mini escenas para el bar superior de Omarchy.
-// Rota cada N min (por defecto 5): Kirby absorbiendo estrellas -> Link vs Octorok -> entrenador atrapando a Pikachu.
+// Rota cada N min (por defecto 5) entre las escenas integradas y las tiras PNG locales.
 // La rotación va por reloj de pared: sobrevive a reinicios del shell y queda sincronizada entre monitores.
 // Click = siguiente escena (reinicia sus 5 min). Ajustes en shell.json: "minutes": 5, "pixel": 2
 // Quitar: borra la entrada { "id": "pixelscenes", "type": "qml" } de ~/.config/omarchy/shell.json
@@ -28,7 +28,30 @@ Item {
     if (!isFinite(m) || m <= 0) m = 5
     return Math.max(10000, Math.round(m * 60000))
   }
-  readonly property var sceneNames: ["Kirby absorbiendo estrellas", "Link vs Octorok", "¡Atrapa a Pikachu!"]
+  readonly property var builtins: ["Kirby absorbiendo estrellas", "Link vs Octorok", "¡Atrapa a Pikachu!"]
+
+  readonly property var stripNames: settings && Array.isArray(settings.strips)
+    ? settings.strips.filter(name => typeof name === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(name))
+    : []
+  property var strips: []
+  readonly property var sceneNames: builtins.concat(strips.map(strip => strip.modelData))
+  readonly property var activeStrip: strips[scene - builtins.length] || null
+  property int frame: 0
+
+  // Cada tira tiene fotogramas de 160 × 24 apilados en vertical.
+  function collectStrips() {
+    const ready = []
+    for (let i = 0; i < sheets.count; ++i) {
+      const sheet = sheets.itemAt(i)
+      if (sheet && sheet.status === Image.Ready && sheet.sourceSize.width === cols * 2 &&
+          sheet.sourceSize.height > 0 && sheet.sourceSize.height % (rows * 2) === 0)
+        ready.push(sheet)
+    }
+    strips = ready
+    scene = currentScene()
+    sceneStartMs = slotStart()
+    paintIfChanged()
+  }
 
   // ---------------------------------------------------------------- estado (reloj de pared)
   property double shiftMs: 0
@@ -36,7 +59,7 @@ Item {
   property double sceneStartMs: 0
 
   function effectiveNow() { return Date.now() - shiftMs }
-  function currentScene() { return Math.floor(effectiveNow() / sceneMs) % 3 }
+  function currentScene() { return Math.floor(effectiveNow() / sceneMs) % sceneNames.length }
   function slotStart() { return Date.now() - (effectiveNow() % sceneMs) }
 
   function nextScene() {
@@ -475,6 +498,10 @@ Item {
   }
   // Repinta solo si cambió el contenido (o cada 5 s por si el lienzo se perdiera).
   function paintIfChanged() {
+    if (activeStrip) {
+      frame = Math.floor((Date.now() - sceneStartMs) / 50) % activeStrip.frames
+      return
+    }
     var k = frameKey(paintScene)
     var now = Date.now()
     if (k === lastKey && now - lastPaintMs < 5000) return
@@ -487,15 +514,40 @@ Item {
   // ---------------------------------------------------------------- runtime
   HoverHandler { id: hover }
 
-  Canvas {
-    id: canvas
+  Item {
+    id: stage
     anchors.centerIn: parent
     width: root.cols * root.px
     height: root.rows * root.px
-    antialiasing: false
-    smooth: false
-    renderStrategy: Canvas.Cooperative
-    onPaint: root.paintScene(getContext("2d"))
+    clip: true
+
+    Canvas {
+      id: canvas
+      anchors.fill: parent
+      visible: !root.activeStrip
+      antialiasing: false
+      smooth: false
+      renderStrategy: Canvas.Cooperative
+      onPaint: root.paintScene(getContext("2d"))
+    }
+
+    Repeater {
+      id: sheets
+      model: root.stripNames
+      onItemAdded: Qt.callLater(root.collectStrips)
+      onItemRemoved: Qt.callLater(root.collectStrips)
+      delegate: Image {
+        required property string modelData
+        readonly property int frames: sourceSize.height / (root.rows * 2)
+        source: "file://" + Quickshell.env("HOME") + "/.config/omarchy/bar/sprites/" + modelData + ".png"
+        visible: root.activeStrip === this
+        smooth: false
+        width: stage.width
+        height: frames * stage.height
+        y: visible ? -root.frame * stage.height : 0
+        onStatusChanged: Qt.callLater(root.collectStrips)
+      }
+    }
   }
 
   // Todos los módulos de la barra alinean su reloj a múltiplos del periodo en el reloj de pared:
@@ -521,8 +573,8 @@ Item {
 
   SequentialAnimation {
     id: switchAnim
-    NumberAnimation { target: canvas; property: "opacity"; to: 0; duration: 350 }
-    ScriptAction { script: { root.scene = root.currentScene(); root.sceneStartMs = root.slotStart() } }
-    NumberAnimation { target: canvas; property: "opacity"; to: 1; duration: 350 }
+    NumberAnimation { target: stage; property: "opacity"; to: 0; duration: 350 }
+    ScriptAction { script: { root.scene = root.currentScene(); root.sceneStartMs = root.slotStart(); root.paintIfChanged() } }
+    NumberAnimation { target: stage; property: "opacity"; to: 1; duration: 350 }
   }
 }

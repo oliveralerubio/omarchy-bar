@@ -86,6 +86,15 @@ Options are configured in your `~/.config/omarchy/shell.json` inside each module
 | :--- | :---: | :--- |
 | `pixel` | `2` | Pixel size scaling. |
 | `minutes` | `5` | Minutes to display each pixel scene before rotating to the next. |
+| `strips` | `[]` | Local PNG animations to play after the built-in scenes, in order. |
+
+To add a scene, stack transparent 160 × 24 px frames vertically in a single PNG. The bar plays the frames from top to bottom at 20 fps and loops the strip. Save the file in `~/.config/omarchy/bar/sprites/` and add its name without the extension to `strips`. Use letters A–Z or a–z, digits, underscores or hyphens, up to 64 characters. The bar skips missing files and strips with invalid dimensions.
+
+For example, to play `Comet.png` followed by `Lantern.png`, set the widget entry to
+
+```json
+{ "id": "pixelscenes", "type": "qml", "pixel": 2, "minutes": 5, "strips": ["Comet", "Lantern"] }
+```
 
 ### Starfield (`starfield.qml`)
 
