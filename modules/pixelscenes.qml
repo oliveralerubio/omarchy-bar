@@ -30,22 +30,34 @@ Item {
   }
   readonly property var builtins: ["Kirby absorbiendo estrellas", "Link vs Octorok", "¡Atrapa a Pikachu!"]
 
-  readonly property var stripNames: settings && Array.isArray(settings.strips)
-    ? settings.strips.filter(name => typeof name === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(name))
-    : []
+  readonly property var stripSources: {
+    const sources = []
+    function add(name, slot) {
+      if (typeof name === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(name))
+        sources.push({ name, slot })
+    }
+    if (settings && settings.replacements)
+      ["kirby", "link", "pikachu"].forEach((key, i) => add(settings.replacements[key], i))
+    if (settings && Array.isArray(settings.strips))
+      settings.strips.forEach(name => add(name, -1))
+    return sources
+  }
   property var strips: []
-  readonly property var sceneNames: builtins.concat(strips.map(strip => strip.modelData))
-  readonly property var activeStrip: strips[scene - builtins.length] || null
+  readonly property var sceneNames: builtins.concat(strips.slice(builtins.length).map(strip => strip.modelData.name))
+  readonly property var activeStrip: strips[scene] || null
   property int frame: 0
 
   // Cada tira tiene fotogramas de 160 × 24 apilados en vertical.
   function collectStrips() {
-    const ready = []
+    const ready = builtins.map(() => null)
     for (let i = 0; i < sheets.count; ++i) {
       const sheet = sheets.itemAt(i)
       if (sheet && sheet.status === Image.Ready && sheet.sourceSize.width === cols * 2 &&
-          sheet.sourceSize.height > 0 && sheet.sourceSize.height % (rows * 2) === 0)
-        ready.push(sheet)
+          sheet.sourceSize.height > 0 && sheet.sourceSize.height % (rows * 2) === 0) {
+        const slot = sheet.modelData.slot
+        if (slot < 0) ready.push(sheet)
+        else ready[slot] = sheet
+      }
     }
     strips = ready
     scene = currentScene()
@@ -533,13 +545,13 @@ Item {
 
     Repeater {
       id: sheets
-      model: root.stripNames
+      model: root.stripSources
       onItemAdded: Qt.callLater(root.collectStrips)
       onItemRemoved: Qt.callLater(root.collectStrips)
       delegate: Image {
-        required property string modelData
+        required property var modelData
         readonly property int frames: sourceSize.height / (root.rows * 2)
-        source: "file://" + Quickshell.env("HOME") + "/.config/omarchy/bar/sprites/" + modelData + ".png"
+        source: "file://" + Quickshell.env("HOME") + "/.config/omarchy/bar/sprites/" + modelData.name + ".png"
         visible: root.activeStrip === this
         smooth: false
         width: stage.width

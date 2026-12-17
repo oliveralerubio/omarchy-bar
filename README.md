@@ -86,9 +86,12 @@ Options are configured in your `~/.config/omarchy/shell.json` inside each module
 | :--- | :---: | :--- |
 | `pixel` | `2` | Pixel size scaling. |
 | `minutes` | `5` | Minutes to display each pixel scene before rotating to the next. |
+| `replacements` | `{}` | Local PNG animations for existing slots (`kirby`, `link`, `pikachu`). |
 | `strips` | `[]` | Local PNG animations to play after the built-in scenes, in order. |
 
 To add a scene, stack transparent 160 × 24 px frames vertically in a single PNG. The bar plays the frames from top to bottom at 20 fps and loops the strip. Save the file in `~/.config/omarchy/bar/sprites/` and add its name without the extension to `strips`. Use letters A–Z or a–z, digits, underscores or hyphens, up to 64 characters. The bar skips missing files and strips with invalid dimensions.
+
+To replace a built-in animation in place, use the same file format and set `"replacements": { "kirby": "Star" }` in the widget entry. This plays `Star.png` in the first slot. If the file is missing or invalid, the original scene still plays.
 
 For example, to play `Comet.png` followed by `Lantern.png`, set the widget entry to
 
